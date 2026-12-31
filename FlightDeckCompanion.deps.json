@@ -1,0 +1,67 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v10.0",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v10.0": {
+      "FlightDeckCompanion/1.0.0": {
+        "dependencies": {
+          "Microsoft.FlightSimulator.SimConnect": "11.0.62651.3",
+          "Microsoft.Web.WebView2.Core": "1.0.4443.33",
+          "Microsoft.Web.WebView2.WinForms": "1.0.4443.33"
+        },
+        "runtime": {
+          "FlightDeckCompanion.dll": {}
+        }
+      },
+      "Microsoft.FlightSimulator.SimConnect/11.0.62651.3": {
+        "runtime": {
+          "Microsoft.FlightSimulator.SimConnect.dll": {
+            "assemblyVersion": "11.0.62651.3",
+            "fileVersion": "0.0.0.0"
+          }
+        }
+      },
+      "Microsoft.Web.WebView2.Core/1.0.4443.33": {
+        "runtime": {
+          "Microsoft.Web.WebView2.Core.dll": {
+            "assemblyVersion": "1.0.4443.33",
+            "fileVersion": "1.0.4443.33"
+          }
+        }
+      },
+      "Microsoft.Web.WebView2.WinForms/1.0.4443.33": {
+        "runtime": {
+          "Microsoft.Web.WebView2.WinForms.dll": {
+            "assemblyVersion": "1.0.4443.33",
+            "fileVersion": "1.0.4443.33"
+          }
+        }
+      }
+    }
+  },
+  "libraries": {
+    "FlightDeckCompanion/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "Microsoft.FlightSimulator.SimConnect/11.0.62651.3": {
+      "type": "reference",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "Microsoft.Web.WebView2.Core/1.0.4443.33": {
+      "type": "reference",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "Microsoft.Web.WebView2.WinForms/1.0.4443.33": {
+      "type": "reference",
+      "serviceable": false,
+      "sha512": ""
+    }
+  }
+}
