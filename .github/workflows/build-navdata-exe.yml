@@ -1,0 +1,109 @@
+name: Build ready-to-run FlightDeck Companion
+
+on:
+  push:
+    branches:
+      - build/ready-to-run-navdata
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Check out project
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Extract existing Windows app package and patch desktop bridge
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:GITHUB_WORKSPACE 'FlightDeckCompanion-airport-briefing.zip'
+          if (-not (Test-Path $archive)) {
+            throw "Repository package not found: $archive"
+          }
+
+          $extractRoot = Join-Path $env:RUNNER_TEMP 'FlightDeckCompanion-source'
+          if (Test-Path $extractRoot) { Remove-Item $extractRoot -Recurse -Force }
+          New-Item -ItemType Directory -Path $extractRoot | Out-Null
+          Expand-Archive -LiteralPath $archive -DestinationPath $extractRoot -Force
+
+          $sourceFile = Get-ChildItem -Path $extractRoot -Filter 'FlightDeckCompanion-source.cs' -Recurse | Select-Object -First 1
+          if (-not $sourceFile) {
+            throw 'The existing package ZIP does not contain FlightDeckCompanion-source.cs.'
+          }
+
+          $appDir = $sourceFile.Directory.FullName
+          $sourceText = [System.IO.File]::ReadAllText($sourceFile.FullName)
+          $sourceText = [regex]::Replace($sourceText, '\r?\n', "`r`n")
+          [System.IO.File]::WriteAllText($sourceFile.FullName, $sourceText, [System.Text.UTF8Encoding]::new($false))
+
+          Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'build/FlightDeckCompanion.csproj') -Destination $appDir -Force
+          & (Join-Path $env:GITHUB_WORKSPACE 'build/patch-navdata-source.ps1') -SourcePath $sourceFile.FullName
+
+          $requiredInputs = @(
+            'Microsoft.FlightSimulator.SimConnect.dll',
+            'Microsoft.Web.WebView2.Core.dll',
+            'Microsoft.Web.WebView2.WinForms.dll',
+            'ChartFoxHook.dll',
+            'WebView2Loader.dll',
+            'web/FlightDeck-Companion-Prototype.html'
+          )
+          foreach ($item in $requiredInputs) {
+            if (-not (Test-Path (Join-Path $appDir $item))) {
+              throw "Original package is missing required build input: $item"
+            }
+          }
+
+          "APP_DIR=$appDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Compile self-contained Windows x64 application
+        shell: pwsh
+        run: |
+          $publishDir = Join-Path $env:GITHUB_WORKSPACE 'publish'
+          if (Test-Path $publishDir) { Remove-Item $publishDir -Recurse -Force }
+          dotnet publish (Join-Path $env:APP_DIR 'FlightDeckCompanion.csproj') --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=false -p:DebugType=None -p:DebugSymbols=false --output $publishDir
+          if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed: $LASTEXITCODE" }
+
+          @(
+            'FlightDeck Companion ready-to-run Windows x64 build',
+            'Includes the AviationWeather.gov NAVAID/fix WebView2 bridge.',
+            'Self-contained .NET desktop runtime; no separate .NET SDK/build step required on the user's PC.',
+            'Requires the Microsoft Edge WebView2 Runtime and MSFS SimConnect environment for those integrations.'
+          ) | Set-Content -Path (Join-Path $publishDir 'BUILD-INFO.txt') -Encoding utf8
+
+      - name: Verify output
+        shell: pwsh
+        run: |
+          $publishDir = Join-Path $env:GITHUB_WORKSPACE 'publish'
+          $required = @(
+            'FlightDeckCompanion.exe',
+            'FlightDeckCompanion.dll',
+            'FlightDeckCompanion.deps.json',
+            'FlightDeckCompanion.runtimeconfig.json',
+            'Microsoft.FlightSimulator.SimConnect.dll',
+            'Microsoft.Web.WebView2.Core.dll',
+            'Microsoft.Web.WebView2.WinForms.dll',
+            'ChartFoxHook.dll',
+            'web/FlightDeck-Companion-Prototype.html'
+          )
+          foreach ($item in $required) {
+            if (-not (Test-Path (Join-Path $publishDir $item))) {
+              throw "Published application is missing: $item"
+            }
+          }
+          Get-Item (Join-Path $publishDir 'FlightDeckCompanion.exe') | Format-List Name,Length,LastWriteTime
+
+      - name: Upload ready-to-run application
+        uses: actions/upload-artifact@v4
+        with:
+          name: FlightDeckCompanion-ReadyToRun-Windows-x64
+          path: publish/
+          if-no-files-found: error
+          retention-days: 7
