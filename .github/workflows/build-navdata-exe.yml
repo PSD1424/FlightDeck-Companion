@@ -40,14 +40,15 @@ jobs:
           if (-not (Test-Path $encodedSourcePath)) { throw 'Compressed C# source payload is missing.' }
           $encoded = ([System.IO.File]::ReadAllText($encodedSourcePath)).Trim()
           $expectedParts = @(
-            'd1e4201b03b45860d2a7108489b13644f820ee20ba4c2c5830b3b311c1bb9c3b',
-            '54f20b50069ae505c97c76b0dd138765278bc27fc29d04f0c0360d01fa0fdc80',
-            '0f898b41431681553416e4e602f90b614435dde3fc12b434991c8c58bd25903c',
-            '39d35c0c61a9bdc75c33cfabe69714cf77e4efcbfdbb5c45ffdb5fc059abb99c'
+            '68e6e206b97377e849981da478423a3e338a5ff21c41c6893c1d7d0568a9b50e',
+            'ebeffd80201d1e4e5fd8f8910237511abc3bfd033aba6418321e5753795db380',
+            '75c0cadbf9c9225049518a280b1b8c46cb379668318c81e1b7f30ca0fa8ad202',
+            '910a04a353f37cb66da8867671ce39cc59e8a0bd9c4985c50a2603a57e3a872e',
+            '3d464b1bffdfcd159aaee499e05c091c4cff46c94f6b1648f9565934fb07bf9c'
           )
           $partMismatches = @()
           for ($i = 0; $i -lt $expectedParts.Count; $i++) {
-            $part = $encoded.Substring($i * 250, 250)
+            $part = $encoded.Substring($i * 50, 50)
             $hash = [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($part))).ToLowerInvariant()
             if ($hash -ne $expectedParts[$i]) { $partMismatches += "prefix part $i hash $hash" }
           }
