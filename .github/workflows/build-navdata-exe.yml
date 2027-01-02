@@ -80,6 +80,10 @@ jobs:
             throw 'Reconstructed source does not contain the expected desktop navigation-data bridge.'
           }
 
+          $startupPatch = Join-Path $env:GITHUB_WORKSPACE 'build/patch-startup-diagnostics.ps1'
+          if (-not (Test-Path $startupPatch)) { throw 'Startup diagnostics patch is missing.' }
+          & $startupPatch -SourcePath $sourcePath
+
           Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'build/FlightDeckCompanion.csproj') -Destination (Join-Path $appDir 'FlightDeckCompanion.csproj') -Force
 
           # Rebuild the existing ChartFox startup hook from source so ChartFox sign-in remains included.
@@ -146,11 +150,80 @@ jobs:
           $exe = Get-Item (Join-Path $publishDir 'FlightDeckCompanion.exe')
           if ($exe.Length -lt 100000) { throw "Published executable is unexpectedly small: $($exe.Length) bytes" }
           Get-Item (Join-Path $publishDir 'FlightDeckCompanion.exe') | Format-List Name,Length,LastWriteTime
+          $depsText = Get-Content (Join-Path $publishDir 'FlightDeckCompanion.deps.json') -Raw
+          if (-not $depsText.Contains('"ChartFoxHook"')) { throw 'ChartFoxHook is missing from the runtime dependency manifest.' }
+
+      - name: Launch smoke test on Windows
+        shell: pwsh
+        run: |
+          $exePath = Join-Path $env:GITHUB_WORKSPACE 'publish/FlightDeckCompanion.exe'
+          $process = Start-Process -FilePath $exePath -WorkingDirectory (Split-Path $exePath) -PassThru
+          try {
+            Start-Sleep -Seconds 10
+            $process.Refresh()
+            if ($process.HasExited) {
+              throw "FlightDeckCompanion.exe exited during startup smoke test with code $($process.ExitCode)."
+            }
+            Write-Host "GUI process remained running for 10 seconds: PID $($process.Id)"
+          }
+          finally {
+            if ($process -and -not $process.HasExited) {
+              Stop-Process -Id $process.Id -Force
+              Wait-Process -Id $process.Id -Timeout 10 -ErrorAction SilentlyContinue
+            }
+          }
+
+      - name: Prepare foldered distribution package
+        shell: pwsh
+        run: |
+          $publishDir = Join-Path $env:GITHUB_WORKSPACE 'publish'
+          $releaseRoot = Join-Path $env:GITHUB_WORKSPACE 'release'
+          $appFolder = Join-Path $releaseRoot 'FlightDeckCompanion-ReadyToRun-NavData'
+          if (Test-Path $releaseRoot) { Remove-Item $releaseRoot -Recurse -Force }
+          New-Item -ItemType Directory -Path $appFolder -Force | Out-Null
+          Copy-Item -Path (Join-Path $publishDir '*') -Destination $appFolder -Recurse -Force
+
+          $sourceFolder = Join-Path $appFolder 'source'
+          New-Item -ItemType Directory -Path $sourceFolder -Force | Out-Null
+          Copy-Item -LiteralPath (Join-Path $env:APP_DIR 'FlightDeckCompanion-source.cs') -Destination (Join-Path $sourceFolder 'FlightDeckCompanion-source.cs') -Force
+          Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'build/ChartFoxHook-source.cs') -Destination (Join-Path $sourceFolder 'ChartFoxHook-source.cs') -Force
+          Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'build/FlightDeckCompanion.csproj') -Destination (Join-Path $sourceFolder 'FlightDeckCompanion.csproj') -Force
+
+          @(
+            'FLIGHTDECK COMPANION - READY-TO-RUN WINDOWS X64',
+            '',
+            'STARTING THE APP',
+            '1. Extract the ZIP. It creates one folder named FlightDeckCompanion-ReadyToRun-NavData.',
+            '2. Open that folder.',
+            '3. Double-click FlightDeckCompanion.exe.',
+            '',
+            'Keep all DLL files and the web folder beside FlightDeckCompanion.exe.',
+            'No local .NET SDK, Visual Studio, or build step is required.',
+            '',
+            'REQUIREMENTS',
+            '- Windows 10/11 x64.',
+            '- Microsoft Edge WebView2 Runtime.',
+            '- MSFS 2020 and its SimConnect environment for simulator features.',
+            '- Internet access for online maps, NOAA navigation data, ChartFox, and online charts.',
+            '',
+            'STARTUP DIAGNOSTICS',
+            'If the window still does not appear, check:',
+            '%LOCALAPPDATA%\FlightDeckCompanion\Logs\startup.log',
+            'The app now records startup and WebView2 errors there and shows fatal startup exceptions in a dialog.',
+            '',
+            'The source folder is included for reference; it is not required to run the app.',
+            'Simulation and chart data are not approved for real-world navigation.'
+          ) | Set-Content -Path (Join-Path $appFolder 'README-START-HERE.txt') -Encoding utf8
+
+          if (-not (Test-Path (Join-Path $appFolder 'FlightDeckCompanion.exe'))) { throw 'Foldered package is missing the EXE.' }
+          if (-not (Test-Path (Join-Path $appFolder 'web/FlightDeck-Companion-Prototype.html'))) { throw 'Foldered package is missing the EFB web folder.' }
+          Get-ChildItem -Path $appFolder -Force | Select-Object Name,Mode
+
 
       - name: Upload ready-to-run application
         uses: actions/upload-artifact@v4
         with:
           name: FlightDeckCompanion-ReadyToRun-Windows-x64
-          path: publish/
+          path: release/
           if-no-files-found: error
           retention-days: 7
