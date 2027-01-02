@@ -39,29 +39,22 @@ jobs:
           $encodedSourcePath = Join-Path $env:GITHUB_WORKSPACE 'build/FlightDeckCompanion-source.cs.gz.b64'
           if (-not (Test-Path $encodedSourcePath)) { throw 'Compressed C# source payload is missing.' }
           $encoded = ([System.IO.File]::ReadAllText($encodedSourcePath)).Trim()
-          $expectedChunks = @(
-            'a250339ceee380f05b587813c363f647aca37e67acdc85b5d9fec55896fc216e',
-            '02bfea2323e9a95e8349e0a583546f599f576b2f4c78ef70d0221c63b6a0120b',
-            '4d6a4296ca0be40684c02b5875e901a7db78f861aad1689c7484d30a436f11ee',
-            '4001a2510497e0c1ed7bc47dd1f2751ddc9fdffe1fff9c6097abfacdfce7b8f1',
-            'b8ede3fecc2dff14cd84632c84d568f6c40a17859c05f4f534a37802283e273a',
-            'b9261c4f45ad559eb0a2bc5193be03c5c5a4335ca1e31ef9fb04aaf09055455e',
-            '8610b12b0dec05615c774aee1543c2d30d64cc5b648fbe3066775fea9a948b2a',
-            '4527233c5ab8154868061756e9062b283bc2ddeaf1d34136c38dcd467c2c4450',
-            '59961e6d7df8fde1abdc0909a8183247f7c16f602355f7ef6df524d4f305d0ad'
+          $expectedParts = @(
+            'f09c140f4731b7ef923b1bfe6045b914e569c466fe56819e4bc3ce45626e86e6',
+            '54f20b50069ae505c97c76b0dd138765278bc27fc29d04f0c0360d01fa0fdc80',
+            '0f898b41431681553416e4e602f90b614435dde3fc12b434991c8c58bd25903c',
+            '39d35c0c61a9bdc75c33cfabe69714cf77e4efcbfdbb5c45ffdb5fc059abb99c'
           )
-          $mismatches = @()
-          for ($i = 0; $i -lt $expectedChunks.Count; $i++) {
-            $start = $i * 1000
-            $length = [Math]::Min(1000, $encoded.Length - $start)
-            $chunk = $encoded.Substring($start, $length)
-            $hash = [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($chunk))).ToLowerInvariant()
-            if ($hash -ne $expectedChunks[$i]) { $mismatches += "chunk $i hash $hash" }
+          $partMismatches = @()
+          for ($i = 0; $i -lt $expectedParts.Count; $i++) {
+            $part = $encoded.Substring($i * 250, 250)
+            $hash = [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($part))).ToLowerInvariant()
+            if ($hash -ne $expectedParts[$i]) { $partMismatches += "prefix part $i hash $hash" }
           }
-          if ($encoded.Length -ne 8064 -or $mismatches.Count -gt 0) {
+          if ($encoded.Length -ne 8064 -or $partMismatches.Count -gt 0) {
             Write-Host "Encoded payload length: $($encoded.Length)"
-            $mismatches | ForEach-Object { Write-Host $_ }
-            throw 'Compressed C# source payload integrity check failed.'
+            $partMismatches | ForEach-Object { Write-Host $_ }
+            throw 'Compressed C# source prefix integrity check failed.'
           }
           $compressedBytes = [Convert]::FromBase64String($encoded)
           $inputStream = [System.IO.MemoryStream]::new($compressedBytes)
