@@ -40,7 +40,7 @@ jobs:
           if (-not (Test-Path $encodedSourcePath)) { throw 'Compressed C# source payload is missing.' }
           $encoded = ([System.IO.File]::ReadAllText($encodedSourcePath)).Trim()
           $expectedParts = @(
-            'f09c140f4731b7ef923b1bfe6045b914e569c466fe56819e4bc3ce45626e86e6',
+            'd1e4201b03b45860d2a7108489b13644f820ee20ba4c2c5830b3b311c1bb9c3b',
             '54f20b50069ae505c97c76b0dd138765278bc27fc29d04f0c0360d01fa0fdc80',
             '0f898b41431681553416e4e602f90b614435dde3fc12b434991c8c58bd25903c',
             '39d35c0c61a9bdc75c33cfabe69714cf77e4efcbfdbb5c45ffdb5fc059abb99c'
