@@ -1,0 +1,1 @@
+Trigger Windows CI build for the ready-to-run FlightDeck Companion package.
