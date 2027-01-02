@@ -82,6 +82,17 @@ jobs:
 
           Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'build/FlightDeckCompanion.csproj') -Destination (Join-Path $appDir 'FlightDeckCompanion.csproj') -Force
 
+          # Rebuild the existing ChartFox startup hook from source so ChartFox sign-in remains included.
+          $hookSource = Join-Path $env:GITHUB_WORKSPACE 'build/ChartFoxHook-source.cs'
+          $hookProject = Join-Path $env:GITHUB_WORKSPACE 'build/ChartFoxHook.csproj'
+          if (-not (Test-Path $hookSource) -or -not (Test-Path $hookProject)) {
+            throw 'ChartFox startup hook source/project is missing.'
+          }
+          $hookBuild = Join-Path $env:RUNNER_TEMP 'ChartFoxHook'
+          dotnet publish $hookProject --configuration Release --output $hookBuild
+          if ($LASTEXITCODE -ne 0) { throw "ChartFoxHook build failed: $LASTEXITCODE" }
+          Copy-Item -LiteralPath (Join-Path $hookBuild 'ChartFoxHook.dll') -Destination (Join-Path $appDir 'ChartFoxHook.dll') -Force
+
           $requiredInputs = @(
             'Microsoft.FlightSimulator.SimConnect.dll',
             'Microsoft.Web.WebView2.Core.dll',
