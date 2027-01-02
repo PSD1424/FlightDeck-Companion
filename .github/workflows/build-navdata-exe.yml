@@ -21,31 +21,48 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
-      - name: Extract existing Windows app package and patch desktop bridge
+      - name: Reconstruct exact C# source and prepare application directory
         shell: pwsh
         run: |
           $archive = Join-Path $env:GITHUB_WORKSPACE 'FlightDeckCompanion-airport-briefing.zip'
-          if (-not (Test-Path $archive)) {
-            throw "Repository package not found: $archive"
-          }
+          if (-not (Test-Path $archive)) { throw "Repository package not found: $archive" }
 
           $extractRoot = Join-Path $env:RUNNER_TEMP 'FlightDeckCompanion-source'
           if (Test-Path $extractRoot) { Remove-Item $extractRoot -Recurse -Force }
           New-Item -ItemType Directory -Path $extractRoot | Out-Null
           Expand-Archive -LiteralPath $archive -DestinationPath $extractRoot -Force
 
-          $sourceFile = Get-ChildItem -Path $extractRoot -Filter 'FlightDeckCompanion-source.cs' -Recurse | Select-Object -First 1
-          if (-not $sourceFile) {
-            throw 'The existing package ZIP does not contain FlightDeckCompanion-source.cs.'
+          $exe = Get-ChildItem -Path $extractRoot -Filter 'FlightDeckCompanion.exe' -Recurse | Select-Object -First 1
+          if (-not $exe) { throw 'The original Windows app package does not contain FlightDeckCompanion.exe.' }
+          $appDir = $exe.Directory.FullName
+
+          $encodedSourcePath = Join-Path $env:GITHUB_WORKSPACE 'build/FlightDeckCompanion-source.cs.gz.b64'
+          if (-not (Test-Path $encodedSourcePath)) { throw 'Compressed C# source payload is missing.' }
+          $encoded = ([System.IO.File]::ReadAllText($encodedSourcePath)).Trim()
+          $compressedBytes = [Convert]::FromBase64String($encoded)
+          $inputStream = [System.IO.MemoryStream]::new($compressedBytes)
+          $gzipStream = [System.IO.Compression.GZipStream]::new($inputStream, [System.IO.Compression.CompressionMode]::Decompress)
+          $outputStream = [System.IO.MemoryStream]::new()
+          $gzipStream.CopyTo($outputStream)
+          $gzipStream.Dispose()
+          $inputStream.Dispose()
+          $sourceBytes = $outputStream.ToArray()
+          $outputStream.Dispose()
+
+          $sourcePath = Join-Path $appDir 'FlightDeckCompanion-source.cs'
+          [System.IO.File]::WriteAllBytes($sourcePath, $sourceBytes)
+          $sourceHash = (Get-FileHash -LiteralPath $sourcePath -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($sourceHash -ne '7ccc9e6d8a0dc40c49372a520d28ff2b4c63f210bd2ceea7e336f5f98a9a58ef') {
+            throw "Reconstructed C# source hash mismatch: $sourceHash"
+          }
+          $sourceText = [System.IO.File]::ReadAllText($sourcePath)
+          if (-not $sourceText.Contains('HandleNavDataRequestAsync') -or
+              -not $sourceText.Contains('fd-navdata-request') -or
+              -not $sourceText.Contains('AviationWeather.gov')) {
+            throw 'Reconstructed source does not contain the expected desktop navigation-data bridge.'
           }
 
-          $appDir = $sourceFile.Directory.FullName
-          $sourceText = [System.IO.File]::ReadAllText($sourceFile.FullName)
-          $sourceText = [regex]::Replace($sourceText, '\r?\n', "`r`n")
-          [System.IO.File]::WriteAllText($sourceFile.FullName, $sourceText, [System.Text.UTF8Encoding]::new($false))
-
-          Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'build/FlightDeckCompanion.csproj') -Destination $appDir -Force
-          & (Join-Path $env:GITHUB_WORKSPACE 'build/patch-navdata-source.ps1') -SourcePath $sourceFile.FullName
+          Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'build/FlightDeckCompanion.csproj') -Destination (Join-Path $appDir 'FlightDeckCompanion.csproj') -Force
 
           $requiredInputs = @(
             'Microsoft.FlightSimulator.SimConnect.dll',
@@ -57,7 +74,7 @@ jobs:
           )
           foreach ($item in $requiredInputs) {
             if (-not (Test-Path (Join-Path $appDir $item))) {
-              throw "Original package is missing required build input: $item"
+              throw "Original application package is missing required build input: $item"
             }
           }
 
@@ -74,11 +91,11 @@ jobs:
           @(
             'FlightDeck Companion ready-to-run Windows x64 build',
             'Includes the AviationWeather.gov NAVAID/fix WebView2 bridge.',
-            'Self-contained .NET desktop runtime; no separate .NET SDK/build step required on the user's PC.',
-            'Requires the Microsoft Edge WebView2 Runtime and MSFS SimConnect environment for those integrations.'
+            'Self-contained .NET desktop runtime; no user-side SDK/build step required.',
+            'Requires Microsoft Edge WebView2 Runtime and MSFS SimConnect installation for those integrations.'
           ) | Set-Content -Path (Join-Path $publishDir 'BUILD-INFO.txt') -Encoding utf8
 
-      - name: Verify output
+      - name: Verify published application
         shell: pwsh
         run: |
           $publishDir = Join-Path $env:GITHUB_WORKSPACE 'publish'
@@ -91,13 +108,14 @@ jobs:
             'Microsoft.Web.WebView2.Core.dll',
             'Microsoft.Web.WebView2.WinForms.dll',
             'ChartFoxHook.dll',
+            'WebView2Loader.dll',
             'web/FlightDeck-Companion-Prototype.html'
           )
           foreach ($item in $required) {
-            if (-not (Test-Path (Join-Path $publishDir $item))) {
-              throw "Published application is missing: $item"
-            }
+            if (-not (Test-Path (Join-Path $publishDir $item))) { throw "Published application is missing: $item" }
           }
+          $exe = Get-Item (Join-Path $publishDir 'FlightDeckCompanion.exe')
+          if ($exe.Length -lt 100000) { throw "Published executable is unexpectedly small: $($exe.Length) bytes" }
           Get-Item (Join-Path $publishDir 'FlightDeckCompanion.exe') | Format-List Name,Length,LastWriteTime
 
       - name: Upload ready-to-run application
