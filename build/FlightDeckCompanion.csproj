@@ -18,11 +18,11 @@
     <Reference Include="Microsoft.FlightSimulator.SimConnect"><HintPath>Microsoft.FlightSimulator.SimConnect.dll</HintPath><Private>true</Private></Reference>
     <Reference Include="Microsoft.Web.WebView2.Core"><HintPath>Microsoft.Web.WebView2.Core.dll</HintPath><Private>true</Private></Reference>
     <Reference Include="Microsoft.Web.WebView2.WinForms"><HintPath>Microsoft.Web.WebView2.WinForms.dll</HintPath><Private>true</Private></Reference>
+    <Reference Include="ChartFoxHook"><HintPath>ChartFoxHook.dll</HintPath><Private>true</Private></Reference>
   </ItemGroup>
   <ItemGroup>
     <None Update="SimConnect.dll" CopyToOutputDirectory="PreserveNewest" />
     <None Update="WebView2Loader.dll" CopyToOutputDirectory="PreserveNewest" />
-    <None Update="ChartFoxHook.dll" CopyToOutputDirectory="PreserveNewest" />
     <None Update="runtimes\**\*" CopyToOutputDirectory="PreserveNewest" />
     <None Update="web\**\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
